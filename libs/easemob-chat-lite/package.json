@@ -1,0 +1,19 @@
+{
+  "name": "easemob-chat-lite",
+  "version": "4.17.0",
+  "description": "Easemob chat lite sdk",
+  "main": "Easemob-chat.js",
+  "typings": "Easemob-chat.d.ts",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "chat",
+    "IM",
+    "instant-messaging",
+    "messaging",
+    "uni-app"
+  ],
+  "author": "easemob",
+  "license": "ISC"
+}

@@ -1,0 +1,31 @@
+<view class="login-container">
+  <!-- 环信 Logo + 标题区域 -->
+  <view class="logo-area">
+   
+    <image class="logo-img" src="/assets/images/easemob-logo.png" mode="widthFix"></image>
+    <text class="title">环信 小程序 Demo</text>
+    <text class="sub-title">小程序Lite版</text>
+  </view>
+
+  <!-- 输入框区域 -->
+  <view class="input-area">
+    <input 
+      class="input-item" 
+      placeholder="userId" 
+      placeholder-class="placeholder-style"
+      bindinput="onUserIdInput"
+      value="{{userId}}"
+    />
+    <input 
+      class="input-item" 
+      placeholder="password" 
+      placeholder-class="placeholder-style"
+      bindinput="onPasswordInput"
+      value="{{password}}"
+      type="password"
+    />
+  </view>
+
+  <!-- 登录按钮 -->
+  <button class="login-btn" bindtap="handleLogin" type="primary">登录</button>
+</view>

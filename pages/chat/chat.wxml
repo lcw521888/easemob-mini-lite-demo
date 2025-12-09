@@ -1,0 +1,178 @@
+<view class="chat-page">
+  <!-- Tab栏 -->
+  <view class="tab-bar">
+    <button class="tab-item {{activeTab === 'single' ? 'active' : ''}}" bindtap="switchTab" data-tab="single">
+      单聊
+    </button>
+    <button class="tab-item {{activeTab === 'room' ? 'active' : ''}}" bindtap="switchTab" data-tab="room">
+      聊天室
+    </button>
+  </view>
+  <!-- 聊天室专属区域（仅聊天室显示） -->
+  <view class="room-container" wx:if="{{activeTab === 'room'}}">
+    <!-- 聊天室信息栏 -->
+    <view class="room-info-bar">
+      <text class="room-name">{{chatRoomId || '未加入任何聊天室'}}</text>
+      <text class="room-user-count">{{memberCount}}成员人数</text>
+      <button class="refresh-member-btn" bindtap="getChatRoomMemberCount" wx:if="{{chatRoomId}}">🔄 刷新</button>
+      <button class="announcement-btn" bindtap="fetchChatRoomAnnouncement" wx:if="{{chatRoomId}}">📢 查看公告</button>
+    </view>
+    <view class="room-announcement" wx:if="{{chatRoomAnnouncement && chatRoomId}}">
+      <view class="announcement-title">📢 聊天室公告</view>
+      <view class="announcement-content">{{chatRoomAnnouncement}}</view>
+    </view>
+    <view class="empty-announcement" wx:if="{{!chatRoomAnnouncement && chatRoomId && hasFetchedAnnouncement}}">
+      暂无聊天室公告
+    </view>
+    <button class="join-room-btn" bindtap="showJoinRoomModal" wx:if="{{!chatRoomId}}">加入聊天室</button>
+    <button class="quit-room-btn" bindtap="quitChatRoom" wx:if="{{chatRoomId}}"
+      style="background-color: #ff9500; color: #fff; margin-top: 10rpx;">退出聊天室</button>
+  </view>
+  <!-- 消息列表区域（全局复用，区分单聊/聊天室数据） -->
+  <scroll-view class="message-list" scroll-y="true" scroll-into-view="{{lastMsgId}}" scroll-with-animation="true"
+    bindscrolltolower="onPullUpLoad">
+    <!-- 系统时间分割线 -->
+    <view class="time-divider">{{systemTime}}</view>
+    <block wx:for="{{activeTab === 'single' ? singleMessageList : roomMessageList}}" wx:key="id">
+      <!-- 文本消息 -->
+      <view class="message-item {{item.isSelf ? 'right-item' : 'left-item'}}" wx:if="{{item.type === 'txt'}}">
+        <view class="message-item {{item.isSelf ? 'right-item' : 'left-item'}}" wx:if="{{item.type === 'txt'}}"
+          class="message-item-hover">
+          <view class="msg-bubble {{item.isSelf ? 'right-bubble' : 'left-bubble'}}">
+            <text>{{item.content}}</text>
+            <text class="msg-time">{{item.time}}</text>
+            <button class="delete-msg-btn" wx:if="{{item.isSelf}}" bindtap="deleteSingleMessage"
+              data-server-msg-id="{{item.serverMsgId}}" type="text"> 🗑️</button>
+          </view>
+        </view>
+      </view>
+      <!-- 音频消息 -->
+      <view class="message-item {{item.isSelf ? 'right-item' : 'left-item'}}" wx:if="{{item.type === 'audio'}}">
+        <view class="msg-bubble {{item.isSelf ? 'right-bubble' : 'left-bubble'}}">
+          <button class="audio-item" bindtap="playAudio" data-url="{{item.content}}" type="text">
+            <text class="audio-icon">🎵</text>
+            <text class="audio-duration">{{item.length}}秒</text>
+          </button>
+          <text class="msg-time">{{item.time}}</text>
+        </view>
+      </view>
+      <!-- 图片消息（简易版） -->
+      <view class="message-item {{item.isSelf ? 'right-item' : 'left-item'}}" wx:if="{{item.type === 'img'}}">
+        <view class="msg-bubble {{item.isSelf ? 'right-bubble' : 'left-bubble'}}">
+          <image class="msg-img" src="{{item.content}}" mode="aspectFit" bindtap="previewImage"
+            data-url="{{item.content}}" style="width: 200rpx; height: 200rpx; border-radius: 8rpx;" />
+          <text class="msg-time">{{item.time}}</text>
+        </view>
+      </view>
+      <!-- 视频/文件消息（简易版） -->
+      <view class="message-item {{item.isSelf ? 'right-item' : 'left-item'}}"
+        wx:if="{{item.type === 'video' || item.type === 'file'}}">
+        <view class="msg-bubble {{item.isSelf ? 'right-bubble' : 'left-bubble'}}">
+          <button class="file-item" bindtap="{{item.type === 'video' ? 'playVideo' : 'openFile'}}"
+            data-url="{{item.content}}" data-filename="{{item.fileName}}" type="text"
+            style="width: 100%; text-align: left;">
+            <text class="file-icon">{{item.type === 'video' ? '📹' : '📁'}}</text>
+            <text class="file-name">{{item.fileName || (item.type === 'video' ? '视频文件' : '普通文件')}}</text>
+          </button>
+          <text class="msg-time">{{item.time}}</text>
+        </view>
+      </view>
+    </block>
+    <!-- 录音中提示（仅单聊显示） -->
+    <view class="record-tips" wx:if="{{isRecording && activeTab === 'single'}}">
+      <text class="record-text">🎤 正在录音...</text>
+      <button class="cancel-record-btn" bindtap="cancelRecord" type="text">取消</button>
+    </view>
+    <!-- +号扩展菜单（仅单聊显示） -->
+    <view class="plus-menu" wx:if="{{showPlusMenu && activeTab === 'single'}}">
+      <button class="menu-item" bindtap="sendImage" type="text">图片</button>
+      <button class="menu-item" bindtap="sendVideo" type="text">视频</button>
+      <button class="menu-item" bindtap="sendFile" type="text">文件</button>
+      <button class="menu-item" bindtap="sendLocation" type="text">位置</button>
+      <button class="menu-item" bindtap="sendCMDMessage" type="text">透传消息</button>
+      <button class="menu-item" bindtap="triggerSendCustomMsg" type="text">自定义消息</button>
+      <button class="menu-item" bindtap="toggleEmojiPanel" type="text">表情</button>
+      <button class="menu-item {{isRecording ? 'recording' : ''}}" bindtap="toggleRecord" type="text">
+        {{isRecording ? '停止录音' : '音频'}}
+      </button>
+      <button class="menu-item" bindtap="recallLastMsg" type="text"
+        style="background-color: #ff4757; color: #fff;">撤回消息</button>
+      <button class="menu-item" bindtap="toggleTopMessage"
+        style="{{!canToggleTop ? 'opacity: 0.5; pointer-events: none;' : (currentTopMsgId ? 'background-color: #ff9500; color: #fff;' : 'background-color: #007aff; color: #fff;')}}">{{currentTopMsgId ? '取消置顶' : '置顶消息'}}
+      </button>
+      <button bindtap="toggleConversationPin">
+        {{isConversationPinned ? '取消会话置顶' : '置顶当前会话'}}
+      </button>
+      <button class="menu-item" bindtap="deleteSingleChatConversation"
+        style="background-color: #ff3b30; color: #fff; margin-top: 10rpx;">删除当前会话</button>
+    </view>
+    <view class="emoji-panel" wx:if="{{showEmojiPanel && activeTab === 'single'}}">
+      <view class="emoji-header">
+        <button class="close-btn" bindtap="toggleEmojiPanel" type="text">✕</button>
+        <text class="panel-title">选择表情</text>
+      </view>
+      <view class="emoji-list">
+        <block wx:for="{{CONST.EMOTICONS}}" wx:key="index">
+          <button class="emoji-item" bindtap="selectEmoji" data-emoji="{{item}}" type="text">
+            {{item}}
+          </button>
+        </block>
+      </view>
+    </view>
+  </scroll-view>
+  <!-- 单聊输入框（仅单聊显示） -->
+
+  <view class="input-area" wx:if="{{activeTab === 'single'}}">
+    <input class="msg-input" type="text" placeholder="请输入单聊消息..." value="{{inputContent}}" bindinput="onInputChange"
+      bindtap="hideEmojiPanel" confirm-type="send" bindconfirm="sendMsg" />
+    <view class="plus-btn-container">
+      <button class="plus-btn" bindtap="togglePlusMenu" type="text">+</button>
+    </view>
+  </view>
+  <view class="input-area" wx:if="{{activeTab === 'room'}}">
+    <input class="msg-input" placeholder="请输入聊天室消息..." value="{{inputContent}}" bindinput="onInputChange"
+      disabled="{{isRoomMutedAll}}" confirm-type="send" bindconfirm="sendMsg" />
+    <button bindtap="sendMsg" disabled="{{isRoomMutedAll}}" class="send-btn">发送</button>
+  </view>
+  <!-- 加入聊天室弹窗（独立层级） -->
+  <view class="modal-mask" wx:if="{{showJoinRoomModal}}" bindtap="hideJoinRoomModal"></view>
+  <view class="join-room-modal" wx:if="{{showJoinRoomModal}}">
+    <view class="modal-title">加入聊天室</view>
+    <view class="modal-form">
+      <view class="form-item">
+        <label class="form-label">Room ID：</label>
+        <input class="form-input" type="text" placeholder="请输入聊天室ID" value="{{joinRoomId}}" bindinput="onRoomIdInput"
+          focus="{{showJoinRoomModal}}" disabled="{{false}}" />
+      </view>
+      <view class="form-item">
+        <label class="form-label">退出其他聊天室：</label>
+        <picker mode="selector" range="{{['否', '是']}}" value="{{leaveOtherRoomsIndex}}"
+          bindchange="onLeaveOtherRoomsChange">
+          <view class="picker-text" style="height: auto; padding: 15rpx 20rpx;">
+            {{leaveOtherRoomsIndex === 0 ? '否' : '是'}}
+          </view>
+        </picker>
+      </view>
+    </view>
+    <view class="modal-btn-group">
+      <button class="modal-cancel-btn" bindtap="hideJoinRoomModal">取消</button>
+      <button class="modal-confirm-btn" bindtap="joinChatRoom">加入</button>
+    </view>
+  </view>
+  <view class="modal-mask" wx:if="{{showQuitRoomModal}}" bindtap="hideQuitRoomModal"></view>
+  <view class="join-room-modal" wx:if="{{showQuitRoomModal}}">
+    <view class="modal-title">退出聊天室</view>
+    <view class="modal-form">
+      <view class="form-item">
+        <label class="form-label">Room ID：</label>
+        <input class="form-input" type="text" placeholder="请输入要退出的聊天室ID" value="{{quitRoomId}}"
+          bindinput="onQuitRoomIdInput" focus="{{showQuitRoomModal}}" disabled="{{false}}" />
+      </view>
+      <view class="warn-text" style="color: #ff9500; padding: 10rpx 0;">⚠️ 退出后将不再接收该聊天室消息</view>
+    </view>
+    <view class="modal-btn-group">
+      <button class="modal-cancel-btn" bindtap="hideQuitRoomModal">取消</button>
+      <button class="modal-confirm-btn" bindtap="quitChatRoom" style="background-color: #ff9500;">确认退出</button>
+    </view>
+  </view>
+</view>
